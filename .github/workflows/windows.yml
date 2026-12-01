@@ -26,13 +26,19 @@ jobs:
 
       - name: Install toolchain packages
         run: |
-          pacman -Sy --noconfirm
+          echo "== sync =="
+          pacman -Sy --noconfirm || echo "::warning::pacman -Sy failed"
+          echo "== install =="
           pacman -S --needed --noconfirm base-devel git autotools pkgconf perl zip \
             mingw-w64-x86_64-toolchain mingw-w64-x86_64-pkgconf \
-            mingw-w64-x86_64-SDL2 mingw-w64-x86_64-gtk2
-          g++ --version | head -1
-          sdl2-config --version
-          pacman -Q mingw-w64-x86_64-SDL2 mingw-w64-x86_64-gtk2
+            mingw-w64-x86_64-SDL2 mingw-w64-x86_64-gtk2 || echo "::warning::pacman -S failed"
+          echo "== results =="
+          (command -v g++ && g++ --version | head -1) || echo "g++ MISSING"
+          (command -v sdl2-config && sdl2-config --version) || echo "sdl2-config MISSING"
+          pacman -Q mingw-w64-x86_64-SDL2 mingw-w64-x86_64-gtk2 || {
+            echo "::error::SDL2 or GTK2 is still missing - read the pacman output above"
+            exit 1
+          }
 
       - name: Repair shared-source links
         run: |
