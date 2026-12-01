@@ -32,10 +32,15 @@ AC_CHECK_TOOL(WINDRES, windres)
 
 dnl We use GTK+ if possible.
 if [[ "x$WANT_GTK" = "xyes" ]]; then
-  AM_PATH_GTK_2_0(1.3.15, [], [
+m4_ifdef([AM_PATH_GTK_2_0], [
+AM_PATH_GTK_2_0(1.3.15, [], [
     AC_MSG_WARN([Could not find GTK+ 2.0, disabling user interface.])
     WANT_GTK=no
   ])
+], [
+    AC_MSG_WARN([GTK+ 2.0 macros not available, disabling user interface.])
+    WANT_GTK=no
+])
 fi
 AC_SUBST(WANT_GTK)
 
