@@ -26,19 +26,26 @@ jobs:
 
       - name: Install toolchain packages
         run: |
+          set +e
+          echo "== where =="
+          command -v pacman || echo "pacman NOT FOUND"
+          pacman --version 2>&1 | head -1
           echo "== sync =="
-          pacman -Sy --noconfirm || echo "::warning::pacman -Sy failed"
+          pacman -Sy --noconfirm > /tmp/sync.log 2>&1
+          echo "sync exit=$?"
           echo "== install =="
           pacman -S --needed --noconfirm base-devel git autotools pkgconf perl zip \
             mingw-w64-x86_64-toolchain mingw-w64-x86_64-pkgconf \
-            mingw-w64-x86_64-SDL2 mingw-w64-x86_64-gtk2 || echo "::warning::pacman -S failed"
+            mingw-w64-x86_64-SDL2 mingw-w64-x86_64-gtk2 > /tmp/install.log 2>&1
+          echo "install exit=$?"
           echo "== results =="
           (command -v g++ && g++ --version | head -1) || echo "g++ MISSING"
           (command -v sdl2-config && sdl2-config --version) || echo "sdl2-config MISSING"
-          pacman -Q mingw-w64-x86_64-SDL2 mingw-w64-x86_64-gtk2 || {
-            echo "::error::SDL2 or GTK2 is still missing - read the pacman output above"
+          if ! command -v sdl2-config > /dev/null; then
+            echo "::error title=pacman sync::$(tail -n 3 /tmp/sync.log 2>/dev/null | tr '\n' ' ' | cut -c1-800)"
+            echo "::error title=pacman install::$(tail -n 3 /tmp/install.log 2>/dev/null | tr '\n' ' ' | cut -c1-800)"
             exit 1
-          }
+          fi
 
       - name: Repair shared-source links
         run: |
