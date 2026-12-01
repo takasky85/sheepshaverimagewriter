@@ -23,13 +23,13 @@ jobs:
       - uses: msys2/setup-msys2@v2
         with:
           msystem: MINGW64
-          install: >-
-            base-devel git autotools pkgconf perl zip
-            mingw-w64-x86_64-toolchain mingw-w64-x86_64-pkgconf
-            mingw-w64-x86_64-SDL2 mingw-w64-x86_64-gtk2
 
-      - name: Check toolchain
+      - name: Install toolchain packages
         run: |
+          pacman -Sy --noconfirm
+          pacman -S --needed --noconfirm base-devel git autotools pkgconf perl zip \
+            mingw-w64-x86_64-toolchain mingw-w64-x86_64-pkgconf \
+            mingw-w64-x86_64-SDL2 mingw-w64-x86_64-gtk2
           g++ --version | head -1
           sdl2-config --version
           pacman -Q mingw-w64-x86_64-SDL2 mingw-w64-x86_64-gtk2
