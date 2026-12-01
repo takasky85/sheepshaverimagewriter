@@ -1037,6 +1037,40 @@ static void dump_dirst_bytes( BYTE *buf, int32 actual )
  *  Data input thread
  */
 
+/*
+ *  ImageWriter handshake.
+ *
+ *  On a FILE port everything the Mac sends is appended to the output file.
+ *  Before it will send a page, the ImageWriter driver asks the printer to
+ *  identify itself: it writes "ESC ?" and then reads the answer back. That
+ *  read used to fail, so the driver gave up and nothing was printed. Here
+ *  the query is spotted on the way out and the answer is queued for the
+ *  next read to collect.
+ */
+
+static volatile int iw_reply_len = 0;		// bytes waiting to be read
+static volatile int iw_reply_pos = 0;		// bytes already handed over
+static uint8 iw_reply_buf[64];
+
+static void iw_check_output(const uint8 *buf, uint32 len)
+{
+	static const char id[] = "IW10C\r";
+	int n = (int)strlen(id);
+
+	if (n > (int)sizeof(iw_reply_buf))
+		n = (int)sizeof(iw_reply_buf);
+
+	for (uint32 i = 0; i + 1 < len; i++) {
+		if (buf[i] == 0x1B && buf[i + 1] == 0x3F) {	// ESC ?
+			memcpy(iw_reply_buf, id, n);
+			iw_reply_pos = 0;
+			iw_reply_len = n;
+			D(bug("ImageWriter: ESC ? seen, queueing %d byte reply\r\n", n));
+			return;
+		}
+	}
+}
+
 unsigned int XSERDPort::input_func(void *arg)
 {
 	XSERDPort *s = (XSERDPort *)arg;
@@ -1069,8 +1103,20 @@ unsigned int XSERDPort::input_func(void *arg)
 
 		int32 actual;
 		if(s->is_file) {
-			actual = -1;
-			error_code = readErr;
+			int avail = (int)iw_reply_len - (int)iw_reply_pos;
+			if (avail > 0) {
+				if (avail > (int)length)
+					avail = (int)length;
+				memcpy((uint8 *)buf, iw_reply_buf + iw_reply_pos, avail);
+				iw_reply_pos += avail;
+				if (iw_reply_pos >= iw_reply_len)
+					iw_reply_pos = iw_reply_len = 0;
+				actual = avail;
+			} else {
+				actual = 0;
+				Sleep(20);
+			}
+			error_code = noErr;
 		} else if(!ReadFile(s->fd, buf, length, (LPDWORD)&actual, 0)) {
 			actual = -1;
 			if(s->is_serial)
@@ -1164,6 +1210,8 @@ unsigned int XSERDPort::output_func(void *arg)
 		if(actual > 0) {
 			dump_dirst_bytes( (BYTE*)buf, actual );
 		}
+		if (s->is_file && actual > 0)
+			iw_check_output((const uint8 *)buf, actual);
 
 		// KillIO called? Then simply return
 		if (s->io_killed) {
