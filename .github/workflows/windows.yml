@@ -36,7 +36,7 @@ jobs:
           echo "== install =="
           pacman -S --needed --noconfirm base-devel git autotools pkgconf perl zip \
             mingw-w64-x86_64-toolchain mingw-w64-x86_64-pkgconf \
-            mingw-w64-x86_64-SDL2 mingw-w64-x86_64-gtk2 > /tmp/install.log 2>&1
+            mingw-w64-x86_64-SDL2 > /tmp/install.log 2>&1
           echo "install exit=$?"
           echo "== results =="
           (command -v g++ && g++ --version | head -1) || echo "g++ MISSING"
@@ -56,7 +56,7 @@ jobs:
         run: |
           cd SheepShaver/src/Windows
           NO_CONFIGURE=1 ../Unix/autogen.sh
-          ./configure --with-bincue
+          ./configure --with-bincue --without-gtk
 
       - name: Build
         run: |
