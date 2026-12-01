@@ -1,0 +1,89 @@
+name: Windows amd64
+
+on:
+  push:
+    branches: [ master, main ]
+    tags: [ 'v*' ]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: windows-latest
+    defaults:
+      run:
+        shell: msys2 {0}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - uses: msys2/setup-msys2@v2
+        with:
+          msystem: MINGW64
+          update: true
+          install: >-
+            base-devel git autotools pkgconf perl zip
+            mingw-w64-x86_64-toolchain mingw-w64-x86_64-pkgconf
+            mingw-w64-x86_64-SDL2 mingw-w64-x86_64-gtk2
+
+      - name: Repair shared-source links
+        run: |
+          cd SheepShaver
+          make links
+
+      - name: Configure
+        run: |
+          cd SheepShaver/src/Windows
+          NO_CONFIGURE=1 ../Unix/autogen.sh
+          ./configure --with-bincue
+
+      - name: Build
+        run: |
+          cd SheepShaver/src/Windows
+          make -j"$(nproc)"
+          strip SheepShaver.exe SheepShaverGUI.exe 2>/dev/null || true
+          ls -l *.exe
+
+      - name: Package
+        run: |
+          set -euo pipefail
+          NAME="SheepShaver-win64-${GITHUB_REF_NAME}"
+          mkdir -p "dist/$NAME"
+          cp SheepShaver/src/Windows/SheepShaver.exe "dist/$NAME/"
+          if [ -f SheepShaver/src/Windows/SheepShaverGUI.exe ]; then
+            cp SheepShaver/src/Windows/SheepShaverGUI.exe "dist/$NAME/"
+          fi
+          cp SheepShaver/src/Unix/keycodes/* "dist/$NAME/" 2>/dev/null || true
+          for exe in "dist/$NAME"/*.exe; do
+            ldd "$exe" 2>/dev/null | awk '/mingw64/ {print $3}' | while read -r dll; do
+              cp -n "$dll" "dist/$NAME/" 2>/dev/null || true
+            done
+          done
+          cat > "dist/$NAME/README.txt" <<'EOF'
+          SheepShaver for Windows (amd64)
+
+          1. Put your Mac OS ROM file in this folder, next to SheepShaver.exe.
+          2. Run SheepShaver.exe.
+
+          ImageWriter printing to a file:
+            In the serial settings, set the Printer port to FILE and pick an output path.
+
+          Mouse grab (needed for Apeiron): press Ctrl+F5, and set hardcursor false.
+          EOF
+          (cd dist && zip -qr "$NAME.zip" "$NAME")
+          ls -l dist/*.zip
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: SheepShaver-win64
+          path: dist/*.zip
+          if-no-files-found: error
+
+      - name: Attach to release
+        if: startsWith(github.ref, 'refs/tags/')
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release create "$GITHUB_REF_NAME" dist/*.zip --generate-notes
